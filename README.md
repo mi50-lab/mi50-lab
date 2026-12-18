@@ -100,7 +100,7 @@ The model is not MIT. Both pages give the licence as "other". UkisAI's part is u
 - **pfandl** for the [gfx906 fork](https://github.com/pfandl/strata-gfx906) that our picture reader comes from.
 - **shjszwh** for the MI50 port in [mixa3607/ML-gfx906](https://github.com/mixa3607/ML-gfx906) (PR 38), which we adapted to measure Strata 0.2.32.
 - **evilJazz** for the [MI50 VBIOS notes](https://gist.github.com/evilJazz/14a4c82a67f2c52a6bb5f9cea02f5e13).
-- **Oki92 a.k.a. BullnToast** for the kernel, its build steps and the air duct.
+- **[Oki92](https://github.com/Oki92) a.k.a. BullnToast** for the kernel, its build steps and the air duct.
 
 **Who did what:** Felix (mi50-lab) provided the hardware, made the decisions and did the hands-on tests. **Most of the code, the measurements and these texts come from AI models,** Claude and GPT-6.3 Astra. The switches are called `FNX_ASTRA_*` because Astra wrote them.
 
