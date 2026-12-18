@@ -1,0 +1,8 @@
+[Unit]
+Description=MI50 over-temperature check every 5 seconds
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=5s
+AccuracySec=1s
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,6 @@
+{
+ "id": "B03",
+ "system": "Du beschreibst Kamerabilder kurz und sachlich auf Deutsch. Niemanden identifizieren, nur beschreiben.",
+ "user": "Eine Kamera hat eine Person gemeldet (Bild hängt an). Wie viele Personen und Tiere sind zu sehen? Trägt jemand etwas?",
+ "image": "B03.jpg"
+}

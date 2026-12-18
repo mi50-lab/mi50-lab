@@ -1,0 +1,45 @@
+--- a/tools/vision/strata_vision.cpp
++++ b/tools/vision/strata_vision.cpp
+@@ -147,10 +147,24 @@
+ #endif
+     }
+ #ifdef STRATA_VISION_HIP
+-    // The vision-only loader expands BF16 weights exactly to FP32 in both modes.
++    // Large BF16 matrices stay packed until each use in build_mm().
+     // Keep GEMM activations/accumulation in FP32, including inherited overrides.
+     setenv("GGML_CUDA_CUBLAS_COMPUTE_TYPE", "f32", 1);
+-    std::fprintf(stderr, "strata-vision: BF16 vision weights expanded losslessly to FP32; FP32 GEMMs\n");
++    std::fprintf(stderr, "strata-vision: packed BF16 storage, FP32 GEMMs, 1 head per tile\n");
++#endif
++#ifdef STRATA_VISION_HIP
++    if (gpu) {
++        auto check=[](const char* n,const char* v) { const char* p=std::getenv(n); return p && std::string(p)==v; };
++        if (!check("FNX_PEER","0") || !check("FNX_PEER_PROBE_FAIL","1") ||
++            !(check("HIP_VISIBLE_DEVICES","0") || check("HIP_VISIBLE_DEVICES","1"))) {
++            std::fprintf(stderr,"strata-vision: missing single GPU or host-only configuration\n"); return 3;
++        }
++    }
++    auto room = [&](){
++        size_t freeB=0,totalB=0;
++        if (gpu && hipMemGetInfo(&freeB,&totalB)==hipSuccess)
++            std::fprintf(stderr,"strata-vision: vision free %zu MiB of %zu MiB\n",freeB>>20,totalB>>20);
++    };
+ #endif
+     llama_log_set(quiet_log, nullptr);
+     mtmd_helper_log_set(quiet_log, nullptr);
+@@ -325,6 +339,7 @@
+             return 1;
+         }
+     }
++    room();
+     std::printf("READY %d\n", n_embd);
+     std::fflush(stdout);
+ 
+@@ -372,6 +387,7 @@
+                 std::fclose(f);
+                 if (!ok) err = "short write to " + out;
+                 const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
++                room();
+                 if (ok) std::printf("OK %d %d %d %.0f\n", n, nx, ny, ms);
+             }
+         }

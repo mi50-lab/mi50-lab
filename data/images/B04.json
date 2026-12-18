@@ -1,0 +1,6 @@
+{
+ "id": "B04",
+ "system": "Du beschreibst Kamerabilder kurz und sachlich auf Deutsch. Niemanden identifizieren, nur beschreiben.",
+ "user": "Eine Kamera hat Bewegung gemeldet (Bild hängt an). Ist es Tag oder Nacht? Sind Personen oder Fahrzeuge zu sehen?",
+ "image": "B04.jpg"
+}

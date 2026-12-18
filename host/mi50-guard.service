@@ -1,0 +1,8 @@
+[Unit]
+Description=MI50 over-temperature shutdown
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/mi50-guard.sh
+# A crashed card can block a read. Stop the check then, so that the next one can start and count it.
+TimeoutStartSec=45
+TimeoutStopSec=5

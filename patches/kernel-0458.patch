@@ -1,0 +1,18 @@
+Allow peer-to-peer traffic between the root ports of an Intel Kaby Lake CPU (8086:591f)
+
+By Oki92 a.k.a. BullnToast. Tested on one ASUS Z270 board only. It also allows reads between the cards,
+and those hang an MI50: see docs/3-KERNEL-P2P.md. Not meant for the main Linux kernel.
+
+SPDX-License-Identifier: GPL-2.0
+
+--- a/drivers/pci/p2pdma.c
++++ b/drivers/pci/p2pdma.c
+@@ -540,6 +540,8 @@ static const struct pci_p2pdma_whitelist_entry {
+ 	{PCI_VENDOR_ID_INTEL,	0x3c01, REQ_SAME_HOST_BRIDGE},
+ 	/* Intel Xeon E7 v4/Xeon E5 v4/Xeon E3 v4/Xeon D */
+ 	{PCI_VENDOR_ID_INTEL,	0x6f00, REQ_SAME_HOST_BRIDGE},
++	/* Intel Kaby Lake host bridge (local test, ASUS Z270) */
++	{PCI_VENDOR_ID_INTEL,	0x591f, REQ_SAME_HOST_BRIDGE},
+ 	/* Intel Xeon E7 v3/Xeon E5 v3/Core i7 */
+ 	{PCI_VENDOR_ID_INTEL,	0x2f00, REQ_SAME_HOST_BRIDGE},
+ 	{PCI_VENDOR_ID_INTEL,	0x2f01, REQ_SAME_HOST_BRIDGE},

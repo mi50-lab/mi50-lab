@@ -1,0 +1,9 @@
+[Unit]
+Description=MI50 power limit
+After=multi-user.target
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/mi50-powercap.sh
+TimeoutStartSec=60
+[Install]
+WantedBy=multi-user.target

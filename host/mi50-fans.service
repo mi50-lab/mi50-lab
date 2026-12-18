@@ -1,0 +1,15 @@
+# EXAMPLE FOR OUR BOARD. Edit CHANNELS in mi50-fans.py first, its header says how.
+# This service hangs on mi50-sensors.service, not on multi-user.target. With multi-user.target here, the two services
+# waited for each other at boot and the fan control did not start.
+# There is no Restart= on purpose: after an error the fans stay at full speed until somebody has looked at it.
+[Unit]
+Description=MI50 fan control by temperature
+After=mi50-sensors.service
+Wants=mi50-sensors.service
+[Service]
+# optional: CARDS and EXPECTED_BDFS, the same file as for the emergency shutdown
+EnvironmentFile=-/etc/default/mi50-guard
+ExecStart=/usr/local/sbin/mi50-fans.py
+ExecStopPost=/usr/local/sbin/mi50-fans.py --release
+[Install]
+WantedBy=mi50-sensors.service

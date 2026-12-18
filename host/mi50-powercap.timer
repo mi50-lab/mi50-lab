@@ -1,0 +1,8 @@
+# A card can fall back to 225 W after a reset or driver reload, so the limit is set again every 5 minutes.
+[Unit]
+Description=MI50 power limit, checked again
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=5min
+[Install]
+WantedBy=timers.target

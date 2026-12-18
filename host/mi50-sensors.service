@@ -1,0 +1,10 @@
+[Unit]
+Description=MI50 sensor reader (the only process that asks the cards)
+After=multi-user.target
+[Service]
+ExecStart=/usr/local/sbin/mi50-sensors.py
+Restart=always
+# Logs and event files are for root only. The script itself makes the current values readable for others.
+UMask=0077
+[Install]
+WantedBy=multi-user.target
