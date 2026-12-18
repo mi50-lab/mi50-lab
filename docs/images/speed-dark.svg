@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="648" viewBox="0 0 640 648" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helvetica,Arial,sans-serif" role="img" aria-labelledby="t d">
+<title id="t">Tokens per second on two MI50 cards: freapsy's fork, Strata 0.2.32 and this build</title>
+<desc id="d">Writing, short answers: 76.0, 70.6, 111.4; Writing, long answers: 66.9, 76.5, 119.3; Reading a 7,570-token prompt: 639.9, 711.7, 801.4; Reading a 26,406-token prompt: 845.9, 928.1, 864.8</desc>
+<rect width="640" height="648" fill="#0d1117"/>
+<text x="24" y="36" font-size="21" font-weight="600" fill="#efefef">Tokens per second on two MI50 cards, 150 W each</text>
+<text x="24" y="60" font-size="15" fill="#9c9c9c">Higher is better. Same machine, model and context size, median of three</text>
+<text x="24" y="80" font-size="15" fill="#9c9c9c">starts. Writing and reading have different scales.</text>
+<text x="24" y="122" font-size="18" font-weight="600" fill="#efefef">Writing</text>
+<text x="152" y="156" font-size="15" font-weight="600" fill="#efefef">Short answers</text>
+<text x="142" y="181.5" font-size="15" text-anchor="end" fill="#9c9c9c">freapsy's fork</text>
+<path d="M152.0,166h254.6a4,4 0 0 1 4,4v12a4,4 0 0 1 -4,4h-254.6z" fill="#59616b"/>
+<text x="417.6" y="181.5" font-size="15" fill="#efefef">76.0</text>
+<text x="142" y="208.5" font-size="15" text-anchor="end" fill="#9c9c9c">Strata 0.2.32</text>
+<path d="M152.0,193h236.3a4,4 0 0 1 4,4v12a4,4 0 0 1 -4,4h-236.3z" fill="#59616b"/>
+<text x="399.3" y="208.5" font-size="15" fill="#efefef">70.6</text>
+<text x="142" y="235.5" font-size="15" text-anchor="end" font-weight="600" fill="#efefef">this build</text>
+<path d="M152.0,220h375.1a4,4 0 0 1 4,4v12a4,4 0 0 1 -4,4h-375.1z" fill="#338ced"/>
+<text x="538.1" y="235.5" font-size="15" font-weight="600" fill="#efefef">111.4</text>
+<text x="152" y="267" font-size="15" font-weight="600" fill="#efefef">Long answers</text>
+<text x="142" y="292.5" font-size="15" text-anchor="end" fill="#9c9c9c">freapsy's fork</text>
+<path d="M152.0,277h223.7a4,4 0 0 1 4,4v12a4,4 0 0 1 -4,4h-223.7z" fill="#59616b"/>
+<text x="386.7" y="292.5" font-size="15" fill="#efefef">66.9</text>
+<text x="142" y="319.5" font-size="15" text-anchor="end" fill="#9c9c9c">Strata 0.2.32</text>
+<path d="M152.0,304h256.3a4,4 0 0 1 4,4v12a4,4 0 0 1 -4,4h-256.3z" fill="#59616b"/>
+<text x="419.3" y="319.5" font-size="15" fill="#efefef">76.5</text>
+<text x="142" y="346.5" font-size="15" text-anchor="end" font-weight="600" fill="#efefef">this build</text>
+<path d="M152.0,331h402.0a4,4 0 0 1 4,4v12a4,4 0 0 1 -4,4h-402.0z" fill="#338ced"/>
+<text x="565.0" y="346.5" font-size="15" font-weight="600" fill="#efefef">119.3</text>
+<text x="24" y="392" font-size="18" font-weight="600" fill="#efefef">Reading</text>
+<text x="152" y="426" font-size="15" font-weight="600" fill="#efefef">7,570-token prompt</text>
+<text x="142" y="451.5" font-size="15" text-anchor="end" fill="#9c9c9c">freapsy's fork</text>
+<path d="M152.0,436h275.9a4,4 0 0 1 4,4v12a4,4 0 0 1 -4,4h-275.9z" fill="#59616b"/>
+<text x="438.9" y="451.5" font-size="15" fill="#efefef">639.9</text>
+<text x="142" y="478.5" font-size="15" text-anchor="end" fill="#9c9c9c">Strata 0.2.32</text>
+<path d="M152.0,463h307.3a4,4 0 0 1 4,4v12a4,4 0 0 1 -4,4h-307.3z" fill="#59616b"/>
+<text x="470.3" y="478.5" font-size="15" fill="#efefef">711.7</text>
+<text x="142" y="505.5" font-size="15" text-anchor="end" font-weight="600" fill="#efefef">this build</text>
+<path d="M152.0,490h346.6a4,4 0 0 1 4,4v12a4,4 0 0 1 -4,4h-346.6z" fill="#338ced"/>
+<text x="509.6" y="505.5" font-size="15" font-weight="600" fill="#efefef">801.4</text>
+<text x="152" y="537" font-size="15" font-weight="600" fill="#efefef">26,406-token prompt</text>
+<text x="142" y="562.5" font-size="15" text-anchor="end" fill="#9c9c9c">freapsy's fork</text>
+<path d="M152.0,547h366.0a4,4 0 0 1 4,4v12a4,4 0 0 1 -4,4h-366.0z" fill="#59616b"/>
+<text x="529.0" y="562.5" font-size="15" fill="#efefef">845.9</text>
+<text x="142" y="589.5" font-size="15" text-anchor="end" fill="#9c9c9c">Strata 0.2.32</text>
+<path d="M152.0,574h402.0a4,4 0 0 1 4,4v12a4,4 0 0 1 -4,4h-402.0z" fill="#59616b"/>
+<text x="565.0" y="589.5" font-size="15" fill="#efefef">928.1</text>
+<text x="142" y="616.5" font-size="15" text-anchor="end" font-weight="600" fill="#efefef">this build</text>
+<path d="M152.0,601h374.3a4,4 0 0 1 4,4v12a4,4 0 0 1 -4,4h-374.3z" fill="#338ced"/>
+<text x="537.3" y="616.5" font-size="15" font-weight="600" fill="#efefef">864.8</text>
+</svg>

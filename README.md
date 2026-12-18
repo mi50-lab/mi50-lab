@@ -12,6 +12,11 @@ This repository shows how to rebuild it, step by step: cooling, engine, card fir
 
 Our own measurements, 15–17 December 2026. Same machine, model, context size and power limit. Tokens per second, median of three starts each:
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/speed-dark.svg">
+  <img src="docs/images/speed-light.svg" width="640" alt="Bar chart of the table below. Writing: this build is clearly the fastest. Reading: this build is the fastest with the 7,570-token prompt, Strata 0.2.32 with the 26,406-token prompt.">
+</picture>
+
 | | freapsy's fork (`4505a97`) | Strata 0.2.32 | this build |
 |---|---:|---:|---:|
 | Writing, short answers | 76.0 | 70.6 | **111.4** |
