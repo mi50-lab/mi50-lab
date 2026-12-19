@@ -75,6 +75,7 @@ To look things up:
 
 - [TUNING](docs/TUNING.md): every switch, what it does and what it brought
 - [MEASUREMENTS](docs/MEASUREMENTS.md): method, all stages, comparisons, limits
+- [TROUBLESHOOTING](docs/TROUBLESHOOTING.md): error messages and symptoms we have seen, with cause and fix
 - [WHAT-DID-NOT-WORK](docs/WHAT-DID-NOT-WORK.md): dead ends, with reasons
 - [HARDWARE-NOTES](docs/HARDWARE-NOTES.md): temperatures and other details of our machine
 - [`tools/measure.py`](tools/measure.py): our measurement, with the same text prompts and the four free pictures of 18 December. The camera pictures of earlier tests were our own and are not published.
