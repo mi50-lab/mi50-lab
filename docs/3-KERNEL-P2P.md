@@ -35,6 +35,8 @@ dmesg | grep -i 'P2P access'
 
 **Stop if** it does not appear. Then this list is not what is missing on your machine.
 
+**AMD Zen (Ryzen, Threadripper, EPYC): probably no kernel change.** Linux treats every AMD CPU from Zen (family `0x17`) on as able to pass this traffic on, and it checks this before the list (`cpu_supports_p2pdma()` in `drivers/pci/p2pdma.c`). Thanks to a reader on Level1Techs for the hint. On such a machine, the message above should not appear. If you go through part 2 there anyway, at your own risk, skip the kernel and go on with [check 1](#check-1-does-linux-allow-it) on your normal kernel. **We have not tested this on any AMD machine.** Also, the normal kernel then already allows reads between the cards, for every program. The warning at the top of this page applies to you as soon as part 2 is done.
+
 The change applies to **all** devices on this CPU, not only to the two MI50s.
 
 ## The two lines

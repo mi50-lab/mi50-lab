@@ -28,7 +28,7 @@ Run all commands as root **on the host**, not in the container. Only the engine 
 
 ## First check: is this for you?
 
-**Why now:** part 3 only works on a machine like ours. Without part 3, the flash brings you almost nothing.
+**Why now:** part 3 needs a machine like ours, or probably one with an AMD Zen CPU (not tested, see [part 3](3-KERNEL-P2P.md#why-the-kernel-needs-a-change)). Without part 3, the flash brings you almost nothing.
 
 ```
 lspci -Dnn -s 0000:00:00.0
@@ -44,7 +44,7 @@ Expected:
 - two paths that both begin with `/sys/devices/pci0000:00/`
 - for each card `0x1002` and `0x0834`, as on both of ours
 
-**Stop if** something is different. We have tested only this chipset, and part 3 changes the kernel for exactly this one. Some server and workstation platforms may allow the direct exchange without a kernel change, but we have not tried any, so we cannot tell you what the flash brings there. Stay with `safe`. With other card values, you have a card that we do not know.
+**Stop if** something is different. We have tested only this chipset, and part 3 changes the kernel for exactly this one. Some platforms allow the direct exchange without a kernel change, for example AMD Zen CPUs (see part 3), but we have not tried any, so we cannot tell you what the flash brings there. Stay with `safe`. With other card values, you have a card that we do not know.
 
 ## Step 1. Get ready
 
