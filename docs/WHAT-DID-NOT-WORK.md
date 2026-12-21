@@ -44,6 +44,14 @@ Failures and dead ends from running a large mixture-of-experts model on two AMD 
 
 **Merging the attention's Q and gate projections** (`FNX_ASTRA_PF_QG`) rounds differently, and the start-up test refused it. It would need a quality test first.
 
+The next three experiments are not part of this repository. We timed the first two on 20 December. For each, we used the same build with the change off and on, three starts each, in the order off, on, on, off, off, on. The speeds are medians.
+
+**A kernel for small expert jobs** read a little faster: 870.3 → 874.3 t/s for the 26K prompt (+0.5 %) and 798.6 → 811.7 t/s for the 7.6K prompts (+1.6 %). Writing speed barely changed, and all test answers matched. We left it out. That is too little for one more code path.
+
+**Reusing the inputs of overlapping windows.** In the model's recurrent layers, each output row of a short convolution reads four input rows, so neighbouring rows share three of them. Our version computed two rows at once. Both cards passed the start-up checks, and all test answers matched. But reading got slightly slower: 868.2 → 863.8 t/s (26K, −0.5 %) and 808.1 → 801.1 t/s (7.6K, −0.9 %). There was not much to gain anyway: in an earlier profile, this convolution and the update of its history together took about 2 % of the time on each card.
+
+**Trying to speed up the QKVZ projection.** In an earlier profile of the 26K prompt, this matrix product in the recurrent layers took about 4.3 of 30.2 seconds on each card. The new version failed its first test on one card: with one synthetic input row, the results were not identical to the original. So we stopped before timing it. An earlier test kept the unpacked weights of this projection in memory. This saved 82 to 90 ms of preparation per card, but we saw no overall gain (33.20 s with it, 33.16 s without it, one run each).
+
 ## Switches that did nothing for us
 
 Tested on 2–3 December with Strata as a layer split. They may behave differently in newer versions.
