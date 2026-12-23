@@ -52,6 +52,14 @@ The next three experiments are not part of this repository. We timed the first t
 
 **Trying to speed up the QKVZ projection.** In an earlier profile of the 26K prompt, this matrix product in the recurrent layers took about 4.3 of 30.2 seconds on each card. The new version failed its first test on one card: with one synthetic input row, the results were not identical to the original. So we stopped before timing it. An earlier test kept the unpacked weights of this projection in memory. This saved 82 to 90 ms of preparation per card, but we saw no overall gain (33.20 s with it, 33.16 s without it, one run each).
 
+The next experiments are from 23 December. All answers stayed the same.
+
+**Larger work groups for the expert kernels** (`FNX_ASTRA_WIDE`) made writing 3 to 4 % slower. **Doing other work next to the exchange** (`FNX_ASTRA_BESIDE`) brought nothing. We expected more, because the same idea had helped with another model.
+
+**A faster kernel, but not a faster model.** `FNX_ASTRA_ROUTER_PAIRS` loads two 16-bit scale factors at once, and the kernel that chooses the experts then takes 31 instead of 45 µs with two rows. In the whole model we could not measure any difference.
+
+**Swapping data inside the card with DPP instructions** was up to 35 % faster in single kernels. In the whole model, writing stayed at 114 t/s. Together with two other changes, reading the 7.6K prompt went from 850 to 868 t/s in one start. We left all three out of this repository.
+
 ## Switches that did nothing for us
 
 Tested on 2–3 December with Strata as a layer split. They may behave differently in newer versions.

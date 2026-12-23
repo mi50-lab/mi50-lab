@@ -83,8 +83,9 @@ PY
 # Nothing from this terminal may change the mode: forget all inherited engine switches. The config sets what is needed.
 for name in $(compgen -e FNX_ || true); do unset "$name"; done
 # Never set these: HSA_ENABLE_SDMA changes the copy path, GGML_CUDA_P2P would enable peer reads, which hang an MI50
-# (even GGML_CUDA_P2P=0 does). HSA_FORCE_FINE_GRAIN_PCIE belongs to mode full, whose config sets it.
-unset HSA_ENABLE_SDMA GGML_CUDA_P2P HSA_FORCE_FINE_GRAIN_PCIE
+# (even GGML_CUDA_P2P=0 does). HSA_REV_COPY_DIR lets the receiving card do the copy, which is a peer read as well.
+# HSA_FORCE_FINE_GRAIN_PCIE and the two copy sizes belong to mode full, whose config sets them.
+unset HSA_ENABLE_SDMA GGML_CUDA_P2P HSA_FORCE_FINE_GRAIN_PCIE HSA_REV_COPY_DIR ROC_P2P_SDMA_SIZE GPU_FORCE_BLIT_COPY_SIZE
 export FNX_PEER=0 FNX_PEER_PROBE_FAIL=1 FNX_PF_PEER=0 FNX_PF_RCCL=0
 # The server asks its own environment, not the config: do not read the cards' sensors a second time.
 export STRATA_NO_HW_SAMPLER=1

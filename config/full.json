@@ -75,6 +75,13 @@
     "FNX_ASTRA_PF_HC": "1",
     "FNX_ASTRA_PF_GDN_SCAN": "1",
     "FNX_ASTRA_PF_LOCAL": "1",
+    "FNX_ASTRA_KV_WORDS": "1",
+    "FNX_ASTRA_ROUTER_PAIRS": "1",
+    "FNX_ASTRA_IQ3_GU": "1",
+    "FNX_ASTRA_IQ3_PF": "1",
+    "FNX_ASTRA_PF_SDMA": "1",
+    "ROC_P2P_SDMA_SIZE": "0",
+    "GPU_FORCE_BLIT_COPY_SIZE": "0",
     "FNX_ASTRA_P2P_DEC": "1",
     "FNX_ASTRA_P2P_HCMIX": "1",
     "FNX_ASTRA_P2P_HCSUM": "1",
@@ -94,6 +101,10 @@
     "model": "@MODELS@/Swift-Qwen3.8-Flash-Next-GSQ-RCO-abliterated-IQ3_S-00001-of-00002.gguf",
     "gpu": true,
     "max_tokens": 1024,
-    "cuda_device": 0
+    "cuda_device": 0,
+    "env": {
+      "HIP_VISIBLE_DEVICES": "0,1",
+      "STRATA_VISION_SPLIT": "20"
+    }
   }
 }

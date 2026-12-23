@@ -1,6 +1,57 @@
 --- a/tools/vision/strata_vision.cpp
 +++ b/tools/vision/strata_vision.cpp
-@@ -147,10 +147,24 @@
+@@ -44,6 +44,23 @@
+ #include <thread>
+ #include <vector>
+ 
++#include <charconv>
++#include <stdexcept>
++
++int astra_split = 0;
++
++[[noreturn]] static void fatal_gpu(const char * why) {
++    std::fprintf(stderr, "strata-vision: fatal GPU error: %s\n", why);
++    std::fflush(stderr);
++    std::_Exit(3);
++}
++
++// This symbol is provided only by the guarded link recipe.
++extern "C" void astra_peer_guard();
++void astra_device(int index) {
++    if (hipSetDevice(index) != hipSuccess) fatal_gpu(index ? "select GPU1" : "select GPU0");
++}
++
+ namespace {
+ 
+ bool verbose = false;
+@@ -72,7 +89,7 @@
+ 
+ }  // namespace
+ 
+-int main(int argc, char** argv) {
++int main(int argc, char** argv) try {
+ #if defined(_WIN32) && defined(STRATA_VISION_HIP)
+     // hipblas.dll is delay-loaded (tools/vision/CMakeLists.txt): it and the ROCm DLLs behind it (rocblas.dll finds its kernel
+     // library and ../.kpack beside itself) stay in rocm\bin of the engine package, which is not on the DLL search path of a
+@@ -132,6 +149,17 @@
+                              "[--max-tokens N] [--min-tokens N] [--flash-attn on|off|auto] [--verbose]\n");
+         return 2;
+     }
++    if (const char * value = std::getenv("STRATA_VISION_SPLIT")) {
++        const char * end = value + std::strlen(value);
++        auto parsed = std::from_chars(value, end, astra_split);
++        if (!gpu || parsed.ec != std::errc{} || parsed.ptr != end || astra_split <= 0 ||
++            max_tokens > 1024 || min_tokens > 1024) {
++            std::fprintf(stderr, "strata-vision: split needs --gpu, positive block count and <=1024 tokens\n");
++            return 2;
++        }
++        astra_peer_guard();
++        ggml_set_abort_callback(fatal_gpu);
++    }
+     // On the CPU the GPU stays unseen: a GPU build otherwise opens a context there (CUDA: 0.4-0.7 GB of VRAM,
+     // 150-260 expert slots less for the engine beside it).  Before anything reaches the CUDA runtime.
+     if (!gpu) {
+@@ -147,10 +175,55 @@
  #endif
      }
  #ifdef STRATA_VISION_HIP
@@ -15,19 +66,58 @@
 +    if (gpu) {
 +        auto check=[](const char* n,const char* v) { const char* p=std::getenv(n); return p && std::string(p)==v; };
 +        if (!check("FNX_PEER","0") || !check("FNX_PEER_PROBE_FAIL","1") ||
-+            !(check("HIP_VISIBLE_DEVICES","0") || check("HIP_VISIBLE_DEVICES","1"))) {
-+            std::fprintf(stderr,"strata-vision: missing single GPU or host-only configuration\n"); return 3;
++            !(astra_split ? check("HIP_VISIBLE_DEVICES","0,1")
++                          : check("HIP_VISIBLE_DEVICES","0") || check("HIP_VISIBLE_DEVICES","1"))) {
++            std::fprintf(stderr,"strata-vision: invalid HIP visibility or host-only configuration\n"); return 3;
++        }
++        if (astra_split) {
++            for (auto key : {"GGML_CUDA_P2P", "GGML_CUDA_DEVICES", "GGML_CUDA_ENABLE_UNIFIED_MEMORY",
++                             "HSA_OVERRIDE_GFX_VERSION", "ROCR_VISIBLE_DEVICES", "GPU_DEVICE_ORDINAL",
++                             "CUDA_VISIBLE_DEVICES", "GGML_BACKEND_PATH"}) {
++                if (std::getenv(key)) {
++                    std::fprintf(stderr, "strata-vision: unset %s for split\n", key);
++                    return 3;
++                }
++            }
++            if (setenv("FNX_PF_PEER","0",1) || setenv("FNX_PF_RCCL","0",1))
++                fatal_gpu("host-only environment");
++            int count = 0;
++            if (hipGetDeviceCount(&count) != hipSuccess || count != 2) fatal_gpu("need exactly two GPUs");
++            for (int i : {1, 0}) {
++                astra_device(i);
++                hipDeviceProp_t prop{};
++                if (hipGetDeviceProperties(&prop, i) != hipSuccess ||
++                    std::string(prop.gcnArchName).substr(0, 6) != "gfx906")
++                    fatal_gpu(i ? "GPU1 not gfx906" : "GPU0 not gfx906");
++            }
 +        }
 +    }
 +    auto room = [&](){
 +        size_t freeB=0,totalB=0;
++        if (astra_split) {
++            for (int i : {1, 0}) {
++                astra_device(i);
++                if (hipMemGetInfo(&freeB, &totalB) != hipSuccess)
++                    fatal_gpu(i ? "GPU1 memory query" : "GPU0 memory query");
++                std::fprintf(stderr, "strata-vision: GPU%d free %zu MiB of %zu MiB\n", i, freeB>>20, totalB>>20);
++            }
++            return;
++        }
 +        if (gpu && hipMemGetInfo(&freeB,&totalB)==hipSuccess)
 +            std::fprintf(stderr,"strata-vision: vision free %zu MiB of %zu MiB\n",freeB>>20,totalB>>20);
 +    };
  #endif
      llama_log_set(quiet_log, nullptr);
      mtmd_helper_log_set(quiet_log, nullptr);
-@@ -325,6 +339,7 @@
+@@ -322,9 +395,15 @@
+         if (warm_tokens <= 0) {
+             std::printf("ERR GPU vision warm-up failed\n");
+             std::fflush(stdout);
++            if (astra_split) {
++                mtmd_free(ctx);
++                llama_model_free(text);
++                llama_backend_free();
++            }
              return 1;
          }
      }
@@ -35,7 +125,17 @@
      std::printf("READY %d\n", n_embd);
      std::fflush(stdout);
  
-@@ -372,6 +387,7 @@
+@@ -350,7 +429,8 @@
+             if (mtmd_input_chunk_get_type(ch) == MTMD_INPUT_CHUNK_TYPE_IMAGE) ichunk = ch;
+         }
+         if (err.empty() && !ichunk) err = "no image chunk";
+-        if (err.empty() && mtmd_encode_chunk(ctx, ichunk) != 0) err = "the vision encoder failed";
++        bool failed = err.empty() && mtmd_encode_chunk(ctx, ichunk) != 0;
++        if (failed) err = "the vision encoder failed";
+         if (err.empty()) {
+             const mtmd_image_tokens* it = mtmd_input_chunk_get_tokens_image(ichunk);
+             const int n = (int) mtmd_input_chunk_get_n_tokens(ichunk);
+@@ -372,6 +452,7 @@
                  std::fclose(f);
                  if (!ok) err = "short write to " + out;
                  const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
@@ -43,3 +143,212 @@
                  if (ok) std::printf("OK %d %d %d %.0f\n", n, nx, ny, ms);
              }
          }
+@@ -380,9 +461,18 @@
+         mtmd_input_chunks_free(chunks);
+         mtmd_bitmap_free(bw.bitmap);
+         if (bw.video_ctx) mtmd_helper_video_free(bw.video_ctx);
++        if (failed && astra_split) {
++            mtmd_free(ctx);
++            llama_model_free(text);
++            llama_backend_free();
++            return 3;
++        }
+     }
+     mtmd_free(ctx);
+     llama_model_free(text);
+     llama_backend_free();
+     return 0;
++} catch (const std::exception & e) {
++    std::fprintf(stderr, "strata-vision: %s\n", e.what());
++    return 3;
+ }
+--- a/tools/vision/CMakeLists.txt
++++ b/tools/vision/CMakeLists.txt
+@@ -158,6 +158,7 @@
+   list(FILTER _vision_mtmd_sources EXCLUDE REGEX "(^|/)clip[.]cpp$")
+   list(APPEND _vision_mtmd_sources "${_vision_clip_overlay}")
+   set_property(TARGET mtmd PROPERTY SOURCES "${_vision_mtmd_sources}")
++  target_include_directories(mtmd PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")   # split-graph.h, used by the patched clip.cpp
+ endif()
+ 
+ add_executable(strata-vision strata_vision.cpp)
+@@ -172,6 +173,13 @@
+   target_link_libraries(strata-vision PRIVATE hip::host)
+ endif()
+ set_target_properties(strata-vision PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
++if(STRATA_VISION_HIP AND STRATA_VISION_HIP_ARCHS STREQUAL "gfx906")
++  # One MI50 must never read from the other. The linker sends every peer call of the static HIP backend into a trap.
++  target_sources(strata-vision PRIVATE gfx906-peer-guard.cpp)
++  foreach(_peer hipMemcpyPeer hipMemcpyPeerAsync hipDeviceEnablePeerAccess hipCtxEnablePeerAccess hipDeviceCanAccessPeer)
++    target_link_options(strata-vision PRIVATE "-Wl,--wrap=${_peer}")
++  endforeach()
++endif()
+ if(STRATA_VISION_HIP)
+   # beside strata (and, in a component, the CPU reader "strata-vision"): the GPU reader is its own program, so a PC where
+   # the HIP runtime does not load still has the CPU one to fall back on
+--- a/tools/vision/split-graph.h
++++ b/tools/vision/split-graph.h
+@@ -0,0 +1,145 @@
++#pragma once
++#include "ggml-backend.h"
++#include <cstring>
++#include <stdexcept>
++#include <unordered_map>
++#include <unordered_set>
++#include <vector>
++
++namespace astra {
++using tensor = ggml_tensor;
++
++inline void require(bool ok, const char * why) {
++    if (!ok) throw std::runtime_error(why);
++}
++
++struct bridge {
++    ggml_cgraph * part[2] = {};
++    tensor * positions = nullptr;
++    std::unordered_map<tensor *, tensor *> edges;
++    size_t bytes = 0;
++
++    // The full DAG is metadata only. Find the input of block n by the
++    // identity of its first LayerNorm scale, independent of debug names.
++    void cut(ggml_context * meta, ggml_cgraph * full, tensor * scale,
++             ggml_backend_buffer_type_t a, ggml_backend_buffer_type_t b,
++             int width, int patches) {
++        require(a && b && a != b && scale, "missing split device or ln1 scale");
++        tensor * boundary = nullptr;
++        const int count = ggml_graph_n_nodes(full);
++        for (int i = 0; i < count; ++i) {
++            tensor * t = ggml_graph_node(full, i);
++            if (t->op == GGML_OP_MUL && t->src[1] == scale) {
++                tensor * norm = t->src[0];
++                require(!boundary && norm && norm->op == GGML_OP_NORM, "unexpected ln1");
++                boundary = norm->src[0];
++            }
++        }
++        require(boundary && boundary->op == GGML_OP_ADD, "missing residual at split");
++        tensor * pos = ggml_graph_get_tensor(full, "positions");
++        require(pos && pos->type == GGML_TYPE_I32 && (pos->flags & GGML_TENSOR_FLAG_INPUT),
++                "missing positions");
++
++        // Include flattened view bases as well as ordinary dependencies.
++        std::unordered_set<tensor *> prefix;
++        std::vector<tensor *> todo{boundary};
++        while (!todo.empty()) {
++            tensor * t = todo.back();
++            todo.pop_back();
++            if (!prefix.insert(t).second) continue;
++            for (auto * s : t->src) if (s) todo.push_back(s);
++            if (t->view_src) todo.push_back(t->view_src);
++        }
++
++        // Every early DeepStack branch stays with its projector on B.
++        // Transfer each distinct source once, even if it is also the residual.
++        auto replace = [&](tensor *& s) {
++            if (!s || !prefix.count(s)) return;
++            if (s == pos) {
++                if (!positions) {
++                    positions = ggml_dup_tensor(meta, pos);
++                    ggml_set_input(positions);
++                    ggml_set_name(positions, "positions_B");
++                }
++                s = positions;
++                return;
++            }
++            require(!s->buffer && !s->view_src && s->op == GGML_OP_ADD &&
++                    s->type == GGML_TYPE_F32 && ggml_is_contiguous(s) &&
++                    s->ne[0] == width && ggml_nelements(s) == int64_t(width)*patches,
++                    "unsupported cross-device edge");
++            auto & dst = edges[s];
++            if (!dst) {
++                dst = ggml_dup_tensor(meta, s);
++                require(ggml_are_same_stride(s, dst), "noncanonical residual layout");
++                ggml_set_input(dst);
++                ggml_set_output(s); // gallocr must keep early taps live until get()
++                bytes += ggml_nbytes(s);
++            }
++            s = dst;
++        };
++        for (int i = 0; i < count; ++i) {
++            tensor * t = ggml_graph_node(full, i);
++            if (prefix.count(t)) continue;
++            for (auto & s : t->src) replace(s);
++            replace(t->view_src);
++        }
++        require(positions && edges.count(boundary) && !prefix.count(ggml_graph_node(full,-1)),
++                "incomplete graph cut");
++
++        // Preserve the original ordering (including build_forward_order for Q/K/V).
++        // Check every preallocated operand before either scheduler sees a graph.
++        for (auto & g : part) g = ggml_new_graph_custom(meta, ggml_graph_size(full), false);
++        for (int i = 0; i < count; ++i) {
++            tensor * t = ggml_graph_node(full, i);
++            int side = prefix.count(t) ? 0 : 1;
++            auto check = [&](tensor * s) {
++                if (!s) return;
++                require(bool(prefix.count(s)) == (side == 0), "shared graph dependency");
++                // a view has data but no buffer of its own; its view_src (always the root) owns the storage
++                auto * owner = s->buffer ? s->buffer : s->view_src ? s->view_src->buffer : nullptr;
++                require(owner ? ggml_backend_buffer_get_type(owner) == (side ? b : a)
++                              : !s->data, "foreign or unowned tensor storage");
++            };
++            check(t);
++            check(t->view_src);
++            for (auto * s : t->src) check(s);
++            ggml_build_forward_expand(part[side], t);
++        }
++        require(ggml_graph_n_nodes(part[0]) + ggml_graph_n_nodes(part[1]) == count,
++                "unexpected graph topology");
++    }
++
++    // Recheck the scheduler's actual allocations and inserted local copies.
++    void check_buffers(int side, ggml_backend_t gpu, ggml_backend_t cpu) const {
++        auto check = [&](tensor * t) {
++            if (!t) return;
++            auto buffer = t->view_src ? t->view_src->buffer : t->buffer;
++            require(buffer && t->data, "unallocated split operand");
++            auto type = ggml_backend_buffer_get_type(buffer);
++            require(type == ggml_backend_get_default_buffer_type(gpu) ||
++                    type == ggml_backend_get_default_buffer_type(cpu), "foreign compute allocation");
++        };
++        auto g = part[side];
++        for (int i = 0; i < ggml_graph_n_nodes(g); ++i) {
++            auto t = ggml_graph_node(g, i);
++            check(t);
++            check(t->view_src);
++            for (auto * s : t->src) check(s);
++        }
++    }
++
++    void transfer(ggml_backend_buffer_type_t a, ggml_backend_buffer_type_t b) const {
++        std::vector<unsigned char> host;
++        for (auto pair : edges) {
++            auto * src = pair.first;
++            auto * dst = pair.second;
++            require(src->buffer && dst->buffer && ggml_backend_buffer_get_type(src->buffer) == a &&
++                    ggml_backend_buffer_get_type(dst->buffer) == b, "bridge allocation on wrong device");
++            host.resize(ggml_nbytes(src));
++            ggml_backend_tensor_get(src, host.data(), 0, host.size());
++            ggml_backend_tensor_set(dst, host.data(), 0, host.size());
++        }
++    }
++};
++}
+--- a/tools/vision/gfx906-peer-guard.cpp
++++ b/tools/vision/gfx906-peer-guard.cpp
+@@ -0,0 +1,15 @@
++#include <cstdio>
++#include <cstdlib>
++
++// GNU ld --wrap redirects unresolved references from the static HIP backend.
++// None of these traps returns or calls the original function.
++#define DENY(symbol) extern "C" [[noreturn]] void __wrap_##symbol(...) { \
++    std::fputs("strata-vision: forbidden " #symbol "\n", stderr); \
++    std::fflush(stderr); std::_Exit(86); \
++}
++DENY(hipMemcpyPeer)
++DENY(hipMemcpyPeerAsync)
++DENY(hipDeviceEnablePeerAccess)
++DENY(hipCtxEnablePeerAccess)
++DENY(hipDeviceCanAccessPeer)
++extern "C" void astra_peer_guard() {}

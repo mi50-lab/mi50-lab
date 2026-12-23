@@ -9,13 +9,14 @@
 > - `export FNX_PEER=0` before you start any split engine, not only ours
 > - never set `GGML_CUDA_P2P` (llama.cpp), **not even to `0`**: the program only looks whether it exists
 > - never set `FNX_PEER`, `FNX_PF_PEER` or `FNX_PF_RCCL` to `1`
+> - never set `HSA_REV_COPY_DIR`: the receiving card would then do the copying, and that is a read
 > - do not run general "P2P" or "peer bandwidth" tests. Most of them read as well.
 > - these switches only work in programs that know them. **Before you try other GPU software, start the normal kernel.**
 
-**The gain:** 3 to 4 % more speed, `safe` against `full`, one start each:
+**The gain:** `safe` against `full`, one start each:
 
-- writing: 107.5 → 111.3 t/s for short and 115.2 → 119.2 t/s for long answers
-- reading a prompt of 26,406 tokens: 836.1 → 870.1 t/s. At 7,570 tokens the difference is too small to be sure.
+- writing: 109.7 → 113.9 t/s for short and 117.8 → 122.3 t/s for long answers
+- reading: 793.5 → 853.8 t/s at 7,570 tokens and 846.9 → 922.0 t/s at 26,406 tokens
 
 **You need first:** [part 2](2-FULL-BAR.md), complete, including step 8. Both cards must show `[size=32G]`. With 16 GB visible, the kernel change does nothing.
 
@@ -288,11 +289,11 @@ hipcc -O3 --offload-arch=gfx906 "$REPO/tools/pushbench.hip" -o "$WORK/pushbench"
 
 **Stop if** `hipcc` reports an error.
 
-Stop the engine, and watch the temperatures as in part 1, step 12. Then run three stages, **one at a time**. The first one transfers nothing:
+Stop the engine. On the host, check the power limit with `/usr/local/sbin/mi50-powercap.sh --status` and that `systemctl is-active mi50-guard.timer` says `active`, and watch the temperatures as in part 1, step 12. Stop the test at 80 °C, if readings go missing or if a fan stops. Then, in the container, run three stages, **one at a time**. The first one transfers nothing:
 
 ```
 export HSA_FORCE_FINE_GRAIN_PCIE=1
-unset HSA_ENABLE_SDMA GGML_CUDA_P2P
+unset HSA_ENABLE_SDMA GGML_CUDA_P2P HSA_REV_COPY_DIR
 "$WORK/pushbench" info
 ```
 
@@ -333,20 +334,22 @@ bash "$REPO/scripts/build-vision.sh" "$WORK"
 
 Expected at the end: `VISION-OK`.
 
-If it stops in the middle, run it again. If it stops at the same place, delete `$WORK/fork`, `$WORK/llama.cpp` and `$WORK/build-vision` first. **Only `VISION-OK` means pictures will work.** If the reader program is missing, `full` starts for text only, even if the folder is there. A reader that is there but not checked, or a missing picture file from part 1, step 9, stops the start. To go on without pictures, move `$WORK/build-vision` away.
+If it stops in the middle, run it again. If it stops at the same place, delete `$WORK/fork`, `$WORK/llama.cpp` and `$WORK/build-vision` first. **Without `VISION-OK`, pictures will not work.** If the reader program is missing, `full` starts for text only, even if the folder is there. A reader that is there but not checked, or a missing picture file from part 1, step 9, stops the start. To go on without pictures, move `$WORK/build-vision` away.
 
 ## Start the engine in mode `full`
 
 Without the picture reader, the script says `no picture reader found, starting without pictures` and starts for text only. We have measured `full` only with pictures.
 
-Stop the old server and move `$WORK/engine.log` away, because both modes write to it. Then, in a new terminal with the three paths from part 1 set:
+**On the host,** check the power limit and the guard timer again, as before the write test, and keep the temperature display open. Stop the server at 80 °C, if readings go missing or if a fan stops.
+
+**In the container,** stop the old server and move `$WORK/engine.log` away, because both modes write to it. Then, in a new terminal there, with the three paths from part 1 set:
 
 ```
 export FNX_PEER=0
 bash "$REPO/scripts/start.sh" "$WORK" "$MODELS" full
 ```
 
-We have started the build from this repository once in this mode. All 35 check answers were the same as from our daily version, at most 72 °C. Loading took 44 to 45 seconds.
+We have started the build from this repository once in this mode. All 35 check answers were the same as from our daily version, at most 71 °C. Loading took 50 seconds.
 
 `$WORK/engine.log` should contain the lines from part 1, with two differences: `fnx: MI50 host-only build …` is missing, because the push switches are on now, and `PF_LOCAL=1` now says `push exchange`. The reading start-up test stays off, as in `safe` (part 1, step 12). These lines are from our log. The ones with `card 0` appear for `card 1` too:
 
@@ -358,18 +361,28 @@ astra: card 0 P2P_HCMIX=1, FP32 mixed only
 astra: card 0 PF_LOCAL=1 (push exchange)
 astra: HC push scatter and gather match PF_LOCAL on both cards (FP32 bits)
 astra: push self-test OK, both directions, 2 patterns, receiver checked every word
+astra: PF_SDMA=1 HIP 0 -> 1, sender stream, local flag wait
+astra: PF_SDMA=1 HIP 1 -> 0, sender stream, local flag wait
 ```
 
-**Stop if** one of the last two lines is missing, or if it says `host exchange`. Then reading still goes through system RAM. Compare `config/full.json` with the original.
+**Stop if** one of the last four lines is missing, or if it says `host exchange` (then reading still goes through system RAM). Compare `config/full.json` with the original.
 
 At every start, the engine tests its direct writes before it uses them: 16 KiB in each direction, with two patterns. It opens only its transfer buffers on the other card, not the whole memory.
 
-Then ask the test question from part 1 and check the kernel log. Expected speed at 150 W: about 111 t/s for short and 119 t/s for long answers, and about 865 t/s for reading a prompt of 26,000 tokens.
+Then ask the test question from part 1 and check the kernel log. To test the pictures too, run this in the container:
+
+```
+python3 "$REPO/tools/measure.py" --parts v --out "$WORK/pictures.json"
+```
+
+The file then holds five answers, one per picture and one about all four. Read them and compare them with the pictures in `data/images`. (`VISION-OK` only confirms that the reader built successfully.)
+
+Expected speed for text at 150 W: about 114 t/s for short and 122 t/s for long answers, and about 920 t/s for reading a prompt of 26,000 tokens.
 
 | Message | What to do |
 |---|---|
 | `astra: no push access between devices` | back to check 1 |
-| `astra: less than 500 MiB free after warmup` | something else uses memory on a card. With pictures, ours have 535 MiB left on the first and 1,660 MiB on the second, so there is almost no room on the first. If nothing else uses the card, start without pictures: move `$WORK/build-vision` away. |
+| `astra: less than 500 MiB free after warmup` | something else uses memory on a card. With pictures, ours have about 938 MiB left on the first and 820 MiB on the second. If nothing else uses the card, start without pictures: move `$WORK/build-vision` away. |
 | `astra: P2P requires …` or `astra: HC push needs …` | a switch in `config/full.json` was changed. Restore it. |
 | `astra: fatal exchange timeout (450 ms), stopping engine` | one card waited too long in an exchange. Check the kernel log before you start again. |
 | no message, but nothing moves any more | not every wait has a time limit. Stop the engine, check the kernel log, and restart the machine if a card no longer answers. |

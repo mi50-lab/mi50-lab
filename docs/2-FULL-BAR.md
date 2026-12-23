@@ -5,7 +5,7 @@
 > - **A failed or unsuitable flash can make a card unusable for good.**
 > - **If a card no longer responds after a flash, we have no tested way to save it.** The only way left would be an external programmer clipped to the flash chip. We have never done that.
 > - A wrong boot option can make your disks disappear until the next reboot.
-> - The gain is small: together with [part 3](3-KERNEL-P2P.md), about **3 to 4 % more speed**, for writing and for reading long prompts. This part alone does not turn anything on in our engine.
+> - The gain is small: together with [part 3](3-KERNEL-P2P.md), about **4 % more speed for writing and 8 to 9 % for reading** long prompts. This part alone does not turn anything on in our engine.
 > - Have your way back ready **before** you flash: the original ROM of **each** card, on another machine, with its checksum.
 >
 > You do this at your own risk. If you are not sure, stay with mode `safe` from [part 1](1-SOFTWARE.md).
@@ -64,14 +64,16 @@ mkdir -p /root/vbios && cd /root/vbios
 
 Copy the file to the second computer.
 
-**Switch off everything that starts by itself and uses the cards:**
+**First stop the engine and every container that can see the cards.** Check that all fans run at full speed.
+
+**Then switch off everything that starts by itself and uses the cards:**
 
 ```
 systemctl disable --now mi50-guard.timer mi50-powercap.timer mi50-powercap.service
 systemctl disable --now mi50-fans.service mi50-sensors.service      # only if you use them
 ```
 
-Also switch off the automatic start of the engine's container. Step 8 switches all of this on again.
+Also switch off the automatic start of the engine's container. Step 8 switches all of this on again. If you stop before flashing, or after you have finished the way back, do it yourself, but only when both cards work after a normal start. **If you have to stop in step 6d, with the first or the second card, leave everything switched off and the fans at full speed.**
 
 **The idle check.** Nothing may read from or write to the cards while you save or flash a ROM, and nothing may switch the machine off. Do this now, and again whenever a step says "idle check":
 
@@ -85,13 +87,16 @@ systemctl stop mi50-guard.service mi50-powercap.service
 systemctl list-units --all 'mi50*'
 pgrep -af 'mi50-|watch'
 find /proc/[0-9]*/fd \( -lname /dev/kfd -o -lname '/dev/dri/*' \) -printf '%p -> %l\n' 2>/dev/null
+cat /proc/sys/kernel/panic
 ```
 
-Expected: nothing is `active` or `activating`. `pgrep` shows none of our scripts and no `watch` (names with `watchdog` are fine). The last command shows nothing, except perhaps the device of *another* graphics chip. In its output, the number after `/proc/` is the process, and `ps -p <number>` shows the name. **Stop if** a program still uses the cards.
+Expected: nothing is `active` or `activating`. `pgrep` shows none of our scripts and no `watch` (the kernel's own `watchdogd` is fine). `find` shows nothing, except perhaps the device of *another* graphics chip. In its output, the number after `/proc/` is the process, and `ps -p <number>` shows the name. The very last line, from `cat`, is `0`. **Stop if** a program still uses the cards.
+
+If the last line is not `0`, the machine would restart by itself after a kernel crash, even during a flash. Type `sysctl -w kernel.panic=0` and check again. This lasts until the next restart, so check it at every idle check. If something else on your machine restarts it when it hangs, for example Proxmox HA or a hardware watchdog, switch that off too, until step 8. **Do not flash while anything can restart the machine by itself.**
 
 **The test run.** Several steps below say "do the test run". It always means all of this:
 
-1. On the host: `/usr/local/sbin/mi50-powercap.sh`. It must show both cards without an error. After one restart, one of our cards was back at 225 W, so never leave this out. The timer that normally repeats the limit stays off until step 8. Then `systemctl start mi50-guard.timer`, and open the temperature display.
+1. On the host: `/usr/local/sbin/mi50-powercap.sh`. It must show both cards without an error. After one restart, one of our cards was back at 225 W, so never leave this out. The timer that normally repeats the limit stays off until step 8. Then type `systemctl start mi50-guard.timer`, and check that `systemctl is-active mi50-guard.timer` says `active`. Open the temperature display with `mi50-guard.sh` from part 1, step 12, because the sensor service is off until step 8. Go on only if all six temperatures are there and below 80 °C.
 2. Start the container. In it, type `export FNX_PEER=0`, start mode `safe` and ask the test question as in part 1. Check the kernel log as well.
 3. Stop the engine and the container, and do the idle check.
 
@@ -293,7 +298,7 @@ bash /root/vbios/show_menu.sh | grep -E 'menu ok|^vmlinuz|^initrd|^\s*(menuentry
 
 Expected: `menu ok`, the kernel files from your entries, and both new entries. Read the `linux` line under each: the test entry has both new options, the rescue entry has none of them. **Restart once with the rescue entry,** while everything else is still as before. It has to work.
 
-*Instead of the test entry* (a standard GRUB function, not how we did it): highlight the normal entry in the boot menu, press `e`, add the two options at the end of the line that begins with `linux`, and start with Ctrl+X. You have to do this again at **every** test start below. It does not replace the rescue entry. You still have to make that one.
+*Instead of the test entry* (a standard GRUB function, not how we did it): highlight the normal entry in the boot menu, press `e`, remove `panic=…` if it is there, add the two options at the end of the line that begins with `linux`, and start with Ctrl+X. You have to do this again at **every** test start below. It does not replace the rescue entry. You still have to make that one.
 
 **5b. Change the BIOS.** Restart and open the BIOS setup. Set *Boot → Above 4G Decoding* to **Disabled**. Save. In the boot menu choose the **test** entry. The BIOS setting stays until you change it back, only the boot options are for one start.
 
@@ -329,7 +334,7 @@ Expected:
 
 If all this is right, do the test run from step 1.
 
-**Stop if any of this fails.** As long as **both** cards still have the old firmware, the way back is easy: restart, turn Above 4G Decoding **on** again and choose the normal entry. Then switch the services on again, with the two commands at the end of step 8. Do not make the options permanent.
+**Stop if any of this fails.** As long as **both** cards still have the old firmware, the way back is easy: restart, turn Above 4G Decoding **on** again and choose the normal entry. Then switch the services and everything else you switched off on again, as at the end of step 8. Do not make the options permanent.
 
 **If the system does not find its disks:** this happened to us twice, without `iommu=pt`. The NVMe drive and USB were gone. A restart with the normal entry brought them back, and with `iommu=pt` it did not happen again. Do not try to repair or format anything while disks are missing. `iommu=pt` also means that devices are less strictly separated from system memory.
 
@@ -394,6 +399,7 @@ The file is 1 MiB, twice as large as the one you flashed. So a direct comparison
 > **STOP HERE if anything is unclear:** an error, a missing line in 6c, no checksum or another one, another version.
 >
 > - **Do not restart and do not switch off.** Leave the power and the fans on.
+> - **Do not switch the services from step 1 on again.** The guard may switch the machine off when only one card works.
 > - **Do not write again,** to neither card. Do not begin "Way back", it starts with a restart.
 > - Save everything the tool has printed, the output of `./amdvbflash -i` and the files you read back. Copy them to the second computer.
 > - Ask us: https://github.com/mi50-lab/mi50-lab
@@ -435,7 +441,7 @@ Expected: the same output as in 6c, and the same rules. Then read it back before
 save_rom 1 after-06.rom && ./amdvbflash -ai 1 | grep -i version
 ```
 
-Expected: the same checksum and version as in 6d. On our two cards they were identical. **If anything is different, do what the stop in 6d says.**
+Expected: the same checksum and version as in 6d. On our two cards they were identical. **If anything is different, stop as in 6d:** do not write again, leave the power and the fans on, do not restart.
 
 Now restart with the test entry and check as in 6e. Expected: the row for step 7 in the table, and `BAR=32768M` in both `Detected VRAM` lines. Then do the test run from step 1.
 
@@ -458,7 +464,7 @@ systemctl enable --now mi50-powercap.service mi50-powercap.timer mi50-guard.time
 systemctl enable --now mi50-sensors.service mi50-fans.service      # only if you used them
 ```
 
-Also switch the automatic start of the container on again, if you had it.
+Also switch on again what you switched off yourself for the flash: the automatic start of the container, Proxmox HA or a hardware watchdog.
 
 Remember this later: in the rescue entry, the emergency shutdown does nothing. But if only one card works, it switches the machine off after about five minutes. `systemctl stop mi50-guard.timer` prevents that.
 
@@ -489,12 +495,22 @@ source ./save_rom.sh
 ( cd backup && sha256sum -c SHA256SUMS )
 ```
 
-Expected: four times `OK`. Only cards with `113-D1631700-111` need the original back. **Do not touch a card that shows `113-D1631711-100`.** Stop if a card is missing or shows anything else.
+Expected: four times `OK`. **Stop unless all four backup files say `OK`,** and do not write anything. Only cards with `113-D1631700-111` need the original back. **Do not touch a card that shows `113-D1631711-100`.** Stop if a card is missing or shows anything else.
 
-**4. Write the original back to one card.** For the card on bus 03, with the number that `-i` has just shown (here `0`):
+**4. Write the original back. Only one card per start.** Take a card that shows -111, and the number that `-i` has just shown for it. Go on to step 5 only if everything in this step was as expected.
+
+> **If anything is different, or if the line `card … restored` is missing:** do not write again, to neither card. Leave the power and the fans on. Do not restart. Go on with the stop in 6d.
+
+For the card on bus 03 (here number `0`), first keep it awake:
 
 ```
 echo on > /sys/bus/pci/devices/0000:03:00.0/power/control
+cat /sys/bus/pci/devices/0000:03:00.0/power/control
+```
+
+Expected: `on`, and no error. Only then:
+
+```
 ./amdvbflash -fp -fv -p 0 backup/orig-03-a.rom
 ```
 
@@ -504,18 +520,26 @@ Expected: `Old P/N: 113-D1631700-111`, `New P/N: 113-D1631711-100`, `PASS`, `100
 save_rom 0 back-03.rom && cmp back-03.rom backup/orig-03-a.rom && echo card 03 restored
 ```
 
-Expected: the checksum from step 3 and `card 03 restored`. **If anything is different, do what the stop in 6d says.**
+Expected: the checksum from step 3 and `card 03 restored`. Now do step 5, before you touch the second card.
 
-For the card on bus 06 (here number `1`), the commands are:
+For the card on bus 06 (here number `1`), the same in the same order:
 
 ```
 echo on > /sys/bus/pci/devices/0000:06:00.0/power/control
+cat /sys/bus/pci/devices/0000:06:00.0/power/control
+```
+
+Expected: `on`, and no error. Only then:
+
+```
 ./amdvbflash -fp -fv -p 1 backup/orig-06-a.rom
 ```
 
 ```
 save_rom 1 back-06.rom && cmp back-06.rom backup/orig-06-a.rom && echo card 06 restored
 ```
+
+Expected: the same messages as for the first card, and `card 06 restored`.
 
 **5. After each card,** switch the machine off completely and on again, with the same boot options. Run the check from 5c with the row "not finished". Then repeat 2 and 3. The card must now show `113-D1631711-100`. If the other one still shows -111, do 4 for it.
 
@@ -529,7 +553,7 @@ cp 40_custom.before /etc/grub.d/40_custom
 
 If you do not want to keep the old kernel any longer, also undo the two lines from 5a: `apt-mark auto proxmox-kernel-7.0.14-31-pve-signed` and `proxmox-boot-tool kernel remove 7.0.14-31-pve`. Then let GRUB rebuild its menu and look at it, as in 5a. Both added entries must be gone. Restart, go straight into the BIOS setup, turn Above 4G Decoding **on** and start normally. Run the check from 5c with the last row.
 
-**7. Switch the services on again** with the two commands at the end of step 8, and start mode `safe`.
+**7. Switch the services on again** with the two commands at the end of step 8. Check the power limit with `/usr/local/sbin/mi50-powercap.sh --status`, check that `systemctl is-active mi50-guard.timer` says `active`, and open the temperature display. If you switched off anything else for the flash (automatic start of the container, Proxmox HA, a hardware watchdog), switch it on again too. Start the container and mode `safe` only if both power limits are right, the guard timer is active and all six temperatures are fresh and below 80 °C.
 
 We have written the **new** firmware in exactly this state, but not the original. Our one flash back was done with a card that had no addresses.
 

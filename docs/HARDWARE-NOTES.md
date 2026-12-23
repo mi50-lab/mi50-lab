@@ -15,7 +15,7 @@ Details of our machine that do not belong to a single step. The steps themselves
 | No airflow, idle | 51 → 77 °C in 13 minutes, still climbing |
 | Makeshift fans, 100 W | 71 → 84 °C in about 25 seconds |
 | Final cooling, 125 W, first load test | levelled off at 68 °C junction after about 4 minutes |
-| Final cooling, 150 W, benchmarks | 73 °C junction, 61 °C memory |
+| Final cooling, 150 W, benchmarks | 73 °C junction, 62 °C memory |
 | Final cooling, 150 W, one hour of requests | 75 °C junction, 61 °C memory |
 
 *Junction* is the hottest spot on the chip. The cards report 100 °C junction and 94 °C memory as critical. Do not plan to get near that.

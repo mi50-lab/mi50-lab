@@ -1,8 +1,8 @@
-# mi50-lab: a 177-billion-parameter model writing 111 to 119 tokens per second on two AMD MI50 cards, 150 W each
+# mi50-lab: a 177-billion-parameter model writing 114 to 122 tokens per second on two AMD MI50 cards, limited to 150 W each
 
 **2× MI50 32 GB · PCIe 3.0 x8 · Intel i7-7700 · 64 GB RAM · model in IQ3_S, 77.8 GiB · 150 W per card**
 
-**Writing short answers went from 76.0 to 111.4 tokens per second (+47 %), at 150 W per card. Reading long prompts got only a little faster:** at 26,406 tokens we are 2 % ahead of the version we started from, and 7 % behind Strata 0.2.32.
+**Writing short answers went from 76.0 to 114.0 tokens per second (+50 %), with the same limit of 150 W per card. Reading long prompts gained less:** at 26,406 tokens we are 9 % ahead of the version we started from, but 9 % behind Strata 0.2.40.
 
 This repository shows how to rebuild it, step by step: cooling, engine, card firmware, boot options and kernel. It uses [Strata](https://github.com/Niko1221/Strata) 0.2.32 with a commit from [freapsy's MI50 fork](https://github.com/freapsy/strata-mi50) and our own patches. Both are in one patch file, which the build script applies.
 
@@ -10,26 +10,27 @@ This repository shows how to rebuild it, step by step: cooling, engine, card fir
 
 ## Result
 
-Our own measurements, 15–17 December 2026. Same machine, model, context size and power limit. Tokens per second, median of three starts each:
+Our own measurements, 15–23 December 2026. Same machine, model, context size and power limit. Tokens per second, median of at least three starts each:
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/speed-dark.svg">
-  <img src="docs/images/speed-light.svg" width="640" alt="Bar chart of the table below. Writing: this build is clearly the fastest. Reading: this build is the fastest with the 7,570-token prompt, Strata 0.2.32 with the 26,406-token prompt.">
+  <img src="docs/images/speed-light.svg" width="640" alt="Bar chart of the table below. This build is the fastest at writing and at reading the 7,570-token prompt, Strata 0.2.40 at reading the 26,406-token prompt.">
 </picture>
 
-| | freapsy's fork (`4505a97`) | Strata 0.2.32 | this build |
+| | freapsy's fork (`4505a97`) | Strata 0.2.40, with our fix | this build |
 |---|---:|---:|---:|
-| Writing, short answers | 76.0 | 70.6 | **111.4** |
-| Writing, long answers | 66.9 | 76.5 | **119.3** |
-| Reading a 7,570-token prompt | 639.9 | 711.7 | **801.4** |
-| Reading a 26,406-token prompt | 845.9 | **928.1** | 864.8 |
+| Writing, short answers | 76.0 | 75.7 | **114.0** |
+| Writing, long answers | 66.9 | 82.7 | **122.2** |
+| Reading a 7,570-token prompt | 639.9 | 760.8 | **853.1** |
+| Reading a 26,406-token prompt | 845.9 | **1008.9** | 919.7 |
 
-**Nobody except us has rebuilt this yet.** Mode `safe`, the one without flashing, has only run on our own cards, which were already flashed. If you try it, please [open an issue](https://github.com/mi50-lab/mi50-lab/issues) and say how it went, also if it failed.
+**We do not know of anyone else who has rebuilt this yet.** Mode `safe`, the one without flashing, has only run on our own cards, which were already flashed. If you try it, please [open an issue](https://github.com/mi50-lab/mi50-lab/issues) and say how it went, also if it failed.
 
 - **Short** means four prompts with answers of up to 256 tokens each, **long** the same four prompts with up to 512 tokens each and thinking off.
 - **Our draft word list is made for German and English answers.** In other languages, writing will probably be slower. [Part 1](docs/1-SOFTWARE.md#your-own-word-list) shows how to build your own.
 - **The fork** is the version we started from (commit `4505a97`), not its latest state.
-- **Strata 0.2.32** ran with the two-card settings from its AMD guide and mostly the switches we used for the fork. We did not tune it for this version, so it may be able to do better.
+- **Strata 0.2.40** first gave unrelated answers to longer prompts on our cards. One changed line fixed that ([details](docs/MEASUREMENTS.md#strata-0240)). It ran with settings we chose from its documentation. We did not tune it further, so it may be able to do better. The scripts here do not build it.
+- **Strata 0.2.32,** the version our patches build on, is in [MEASUREMENTS](docs/MEASUREMENTS.md#current-build-against-the-fork-and-strata-0232). It writes slower than this build and reads the 26,406-token prompt 1 % faster.
 - **Other projects report faster reading,** more than 1,200 t/s on long prompts. See [MEASUREMENTS](docs/MEASUREMENTS.md#other-projects).
 
 ## The setup in brief
@@ -37,9 +38,9 @@ Our own measurements, 15–17 December 2026. Same machine, model, context size a
 - **Model:** a mixture of experts with 176.9 billion parameters. Each token uses 10 of the 512 experts, so roughly 6 billion parameters are active (our estimate). Quantised to IQ3_S, 77.8 GiB in two files.
 - **Context:** 98,304 tokens.
 - **How 77.8 GiB fit on two 32 GB cards:** not all of it is on the cards. The model's two word tables (`token_embd` and `per_layer_token_embd`, 27.5 GiB) stay in system RAM, where the engine looks up each token. The other 50.3 GiB are divided between the two cards, about half each, because both compute every layer together. The rest of the card memory holds the context (8-bit, 98,304 positions) and working buffers.
-- **Memory left on the cards:** 535 and 1,660 MiB in `full` with pictures, 2,106 and 1,760 MiB in `safe`.
+- **Memory left on the cards:** about 938 and 820 MiB in `full` with pictures, 2,106 and 1,757 MiB in `safe`.
 - **Draft model:** a small extra layer (MTP) guesses two tokens ahead, from a list of 43,303 tokens. The engine then checks them. Accepted: 58 % of the guesses for short answers, 65 % for long ones ([MEASUREMENTS](docs/MEASUREMENTS.md#answer-times-draft-guesses-and-free-pictures-18-december), measured with our list of 43,304 tokens).
-- **Power at the wall:** 432 W for the whole machine while writing, 4.05 J per token. We measured this on 16 December with an earlier version (stage 9k), before the new reading kernels. See [MEASUREMENTS](docs/MEASUREMENTS.md#energy).
+- **Power at the wall:** 432 W for the whole machine while writing, 4.05 J per token. We measured this on 16 December with an earlier version (stage 9k), before the kernels of 16 to 23 December. See [MEASUREMENTS](docs/MEASUREMENTS.md#energy).
 
 ## Two modes
 
@@ -47,12 +48,12 @@ Our own measurements, 15–17 December 2026. Same machine, model, context size a
 |---|---|---|
 | What you change | only software | also card firmware, BIOS, boot options and kernel |
 | Risk | heat, if the cooling is poor | **a card can be destroyed** |
-| Writing speed | 107.5 short, 115.2 long (one start) | 111.4 short, 119.3 long |
-| Reading speed | 787.6 at 7,570 tokens, 836.1 at 26,406 (one start) | 801.4 and 864.8 |
+| Writing speed, one start each | 109.7 short, 117.8 long | 113.9 short, 122.3 long |
+| Reading speed, one start each | 793.5 at 7,570 tokens, 846.9 at 26,406 | 853.8 and 922.0 |
 | Pictures | no (not tested) | yes, if you build the picture reader (part 3) |
 | Guide | part 1 | parts 1, 2 and 3 |
 
-**Start with `safe`.** The other steps bring only 3 to 4 % more speed, for writing and for reading long prompts.
+**Start with `safe`.** On our machine, `full` wrote about 4 % faster than `safe` and read long prompts 8 to 9 % faster. We have not measured what the flash alone brings.
 
 ## What you need
 
@@ -82,9 +83,9 @@ To look things up:
 
 ## How far this is tested
 
-- We use this engine and these settings every day. The speeds above come from that installation.
-- In an empty Ubuntu 24.04, the scripts here built the engine, the draft model and the picture reader without errors. We built the engine there again with the current patch: the compiled GPU code is byte for byte the same as in our daily version. The measured speeds used a word list with one more entry than the one here (43,304 instead of 43,303).
-- That new build runs on our cards, in both modes. We started each once. Speed and answers matched our daily version, except that `safe` is a little slower, as expected.
+- We use this engine and these settings every day. The speeds above come from that installation, from five starts shortly before and after it went into daily use on 23 December.
+- In an empty Ubuntu 24.04, the scripts here built the engine, the draft model and the picture reader without errors. We built the engine and the picture reader there again with the patches of 23 December: the compiled GPU code of the engine is byte for byte the same as in our daily version. The measured speeds used a word list with one more entry than the one here (43,304 instead of 43,303).
+- That new build runs on our cards, with the settings of both modes. We started each once, on 23 December. Speed and answers matched our daily version, except that `safe` is a little slower, as expected.
 - The scripts in `host/` (power limit, emergency shutdown, sensor service, fan control) ran once on our machine, on 18 December, partly in test mode. See [part 1, step 5](docs/1-SOFTWARE.md#5-power-limit-150-w).
 - **`safe` has never run on unmodified cards.** Our test used our modified machine, with the new VBIOS and our own kernel, only without direct access between the cards.
 

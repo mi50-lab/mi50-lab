@@ -1,12 +1,12 @@
 # Part 1: cooling, power limit, engine (mode `safe`)
 
-At the end of this page the model answers on your two MI50s. You do not flash anything and you do not change the kernel. In the BIOS you only set the fans to full speed. If this is fast enough for you, stop here: `safe` reaches about 96 to 97 % of the speed of the full setup, for writing and for reading long prompts.
+At the end of this page the model answers on your two MI50s. You do not flash anything and you do not change the kernel. In the BIOS you only set the fans to full speed. If this is fast enough for you, stop here: `safe` reaches about 96 % of the speed of the full setup for writing, and 92 to 93 % for reading long prompts.
 
 **What we have tested, and what not**
 
 - Building in an empty Ubuntu 24.04 with only the scripts of this repository: works. The compiled GPU code is byte for byte the same as in the engine we use every day.
-- Starting that build on our cards in mode `safe`: works. One start, 107.5 t/s for short and 115.2 t/s for long answers. All 28 text answers in our check were the same as from our daily version.
-- **`safe` on unmodified cards: never tested.** That start ran on our modified machine, with the new VBIOS and our own kernel, only without direct access between the cards. We expect it to work with the original VBIOS and a stock kernel, because `safe` sends everything through system RAM. **If you try it there, you are the first. Please tell us how it went,** also if it failed: https://github.com/mi50-lab/mi50-lab
+- Starting that build on our cards in mode `safe`: works. One start on 23 December, 109.7 t/s for short and 117.8 t/s for long answers. All 28 text answers in our check were the same as from our daily version.
+- **`safe` on unmodified cards: never tested.** That start ran on our modified machine, with the new VBIOS and our own kernel, only without direct access between the cards. We expect it to work with the original VBIOS and a stock kernel, because `safe` sends everything through system RAM. **If you try it there, please tell us how it went,** also if it failed: https://github.com/mi50-lab/mi50-lab
 
 Words used here: the *host* is the machine with the cards. `t/s` means tokens per second. *Reading* is processing your prompt, *writing* is generating the answer.
 
@@ -14,7 +14,7 @@ Words used here: the *host* is the machine with the cards. `t/s` means tokens pe
 
 | | We have | Notes |
 |---|---|---|
-| Cards | 2× AMD Instinct MI50 32 GB | This setup fills them: in mode `safe`, 2,106 and 1,760 MiB stay free. We have not tried it with 16 GB cards. |
+| Cards | 2× AMD Instinct MI50 32 GB | This setup fills them: in mode `safe`, 2,106 and 1,757 MiB stay free. We have not tried it with 16 GB cards. |
 | Slots | PCIe 3.0 x8 each, directly on the CPU | other layouts not tested |
 | System RAM | 64 GB, of which the engine's container may use 44 GiB | a large lookup table of the model stays in RAM |
 | Disk | at least **150 GB** free | 84.5 GB for the model files and about 20 GB for the build (with ROCm, the draft layer and the picture reader), together about 105 GB. Ubuntu and temporary files come on top. |
@@ -367,7 +367,7 @@ It keeps running in this terminal. With `127.0.0.1`, only programs **in the same
 
 **Stop the server with Ctrl+C if** a card reaches 80 °C, readings go missing or a fan stops. With the 125 W of step 5, ours levelled off at 68 °C in our first load test. At 150 W, which comes in step 13, they stayed at 71 °C or below.
 
-**Loading took us 39 seconds,** until the word `loaded` appeared. Your first start can take longer.
+**Loading took us 47 seconds,** until the word `loaded` appeared. Your first start can take longer.
 
 The engine writes its log to `$WORK/engine.log`. It tests its own GPU code at start. Look for these lines:
 
@@ -415,7 +415,9 @@ sudo journalctl -k -b | grep -iE 'GPU reset|ring .* timeout|uncorrectable|Failed
 
 Expected: nothing. **Stop if** a line appears.
 
-**Now raise the limit to 150 W,** if the cards stayed below 80 °C and all fans turned. Stop the server. On the host:
+**Before you raise the power limit, put real load on the cards at 125 W.** In the container, send the bicycle question from step 14 again and again, for at least five minutes. Leave out the part from `| grep` on, so that you see the text, and check that each request really brings a long answer. Watch all six temperatures on the host until they stop rising. **Stop the server if** one of them reaches 80 °C, if a reading is missing, if the display stops updating, or if a fan stops or blows weakly. Then check the kernel log once more, as above.
+
+**Raise the limit to 150 W only if all of that was fine.** Stop the server. On the host:
 
 ```
 sudo sed -i 's/^CAP_W=.*/CAP_W=150/' /etc/default/mi50-powercap
@@ -432,13 +434,13 @@ All values at 150 W per card, in t/s:
 
 | | `safe`, built with these scripts | `full`, built with these scripts | `full`, our daily version |
 |---|---:|---:|---:|
-| Writing, short answers | 107.5 | 111.3 | 111.4 |
-| Writing, long answers | 115.2 | 119.2 | 119.3 |
-| Reading 7,570 tokens | 787.6 | 799.6 | 801.4 |
-| Reading 26,406 tokens | 836.1 | 870.1 | 864.8 |
-| Number of starts | 1 | 1 | 3 |
+| Writing, short answers | 109.7 | 113.9 | 114.0 |
+| Writing, long answers | 117.8 | 122.3 | 122.2 |
+| Reading 7,570 tokens | 793.5 | 853.8 | 853.1 |
+| Reading 26,406 tokens | 846.9 | 922.0 | 919.7 |
+| Number of starts | 1 | 1 | 3, for 26,406 tokens 4 |
 
-`full` reads the long prompt about 4 % faster than `safe`. The small difference at 7,570 tokens says little: single readings with our daily version alone ranged from 797.0 to 811.4.
+`full` writes about 4 % faster than `safe` and reads long prompts 8 to 9 % faster.
 
 **Measure your own speed.** This request asks for a longer answer and shows only the two speeds:
 
@@ -539,4 +541,4 @@ This takes Strata's English list (40,525 entries) and adds the tokens that cover
 
 ---
 
-Want the last 3 to 4 % of speed? [Part 2](2-FULL-BAR.md) and [part 3](3-KERNEL-P2P.md) describe it. They can cost you a card. Read the warning first.
+Want the rest of the speed, about 4 % for writing and 8 to 9 % for reading? [Part 2](2-FULL-BAR.md) and [part 3](3-KERNEL-P2P.md) describe it. They can cost you a card. Read the warning first.
